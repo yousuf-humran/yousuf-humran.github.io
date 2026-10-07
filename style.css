@@ -352,7 +352,6 @@ section { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 84px); }
   color: var(--text);
   line-height: 1.6;
   max-width: 40ch;
-  margin: 0 0 44px;
   opacity: 0.9;
   font-weight: 400;
 }
