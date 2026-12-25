@@ -1,6 +1,5 @@
 const root = document.documentElement;
 
-// theme toggle (the starting theme is set in theme.js)
 function initTheme() {
   const toggle = document.getElementById('theme-toggle');
   const themeColor = document.querySelector('meta[name="theme-color"]');
@@ -23,7 +22,6 @@ function initTheme() {
   update();
 }
 
-// mobile menu
 function initMenu() {
   const button = document.getElementById('menu-toggle');
   const panel = document.getElementById('nav-panel');
@@ -38,12 +36,10 @@ function initMenu() {
     setOpen(!panel.classList.contains('open'));
   });
 
-  // close when a link is clicked
   panel.querySelectorAll('a').forEach((link) => {
     link.addEventListener('click', () => setOpen(false));
   });
 
-  // close on Escape
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && panel.classList.contains('open')) {
       setOpen(false);
@@ -51,14 +47,12 @@ function initMenu() {
     }
   });
 
-  // close when clicking outside
   document.addEventListener('click', (e) => {
     if (panel.contains(e.target) || button.contains(e.target)) return;
     setOpen(false);
   });
 }
 
-// highlight the nav link of the section you're currently on
 function initActiveLink() {
   const sections = document.querySelectorAll('main section');
   const links = document.querySelectorAll('.nav-links a, .nav-panel a');
@@ -74,7 +68,6 @@ function initActiveLink() {
   }
 
   function check() {
-    // the contact section is short, so just treat the bottom of the page as "contact"
     if (window.innerHeight + window.scrollY >= root.scrollHeight - 2) {
       setActive('contact');
       return;
@@ -94,7 +87,6 @@ function initActiveLink() {
   check();
 }
 
-// fade things in as you scroll
 let revealObserver = null;
 
 function initReveal() {
@@ -117,7 +109,6 @@ function initReveal() {
   items.forEach((el) => revealObserver.observe(el));
 }
 
-// "more about me" toggle
 function initAbout() {
   const button = document.getElementById('about-toggle');
   const text = document.getElementById('about-text');
@@ -129,7 +120,6 @@ function initAbout() {
   });
 }
 
-// contact form (google forms)
 const CONTACT_FORM = {
   url: 'https://docs.google.com/forms/d/e/1FAIpQLScLc-sgeXe_g8pvDDw-w-AY5dyVFqKci-uugnkCqPCtZfQsKw/formResponse',
   fields: {
@@ -148,6 +138,7 @@ function sendToGoogleForm(answers) {
       frame.name = 'form-target';
       frame.title = 'Form submission';
       frame.hidden = true;
+      frame.setAttribute('sandbox', '');
       document.body.appendChild(frame);
     }
 
@@ -189,7 +180,10 @@ function initContact() {
   const status = document.getElementById('cf-status');
   const button = document.getElementById('cf-submit');
   const buttonText = button.textContent;
-  const { name, email, message, hp_field } = form.elements;
+  const name = form.elements.namedItem('name');
+  const email = form.elements.namedItem('email');
+  const message = form.elements.namedItem('message');
+  const trap = form.elements.namedItem('hp_field');
 
   function say(text, type) {
     status.textContent = text;
@@ -206,7 +200,7 @@ function initContact() {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
 
-    if (hp_field.value) {
+    if (trap.value) {
       form.reset();
       say('Thanks! Your message has been sent.', 'success');
       return;
@@ -232,6 +226,11 @@ function initContact() {
       return;
     }
 
+    if (!navigator.onLine) {
+      say('You appear to be offline. Please reconnect and try again.', 'error');
+      return;
+    }
+
     button.disabled = true;
     button.textContent = 'Sending…';
     say('');
@@ -253,65 +252,124 @@ function initContact() {
   });
 }
 
-// projects (github api)
 const GITHUB_USER = 'yousuf-humran';
 const PROJECT_COUNT = 5;
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+const ICONS = {
+  folder: ['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
+  arrow: ['M7 17 17 7', 'M8 7h9v9'],
+  star: ['m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z']
+};
+
+function makeIcon(name) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.8');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  ICONS[name].forEach((d) => {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    svg.appendChild(path);
+  });
+  return svg;
+}
+
+function langClass(language) {
+  const slug = language.toLowerCase().replace(/\+\+/g, 'pp').replace(/#/g, 'sharp').replace(/[^a-z0-9]+/g, '-');
+  return 'lang-' + slug;
+}
+
+const FALLBACK_INFO = {
+  'delivery-management-system': 'A Java desktop app for managing parcel deliveries. You can create shipments, track them and view courier details.',
+  'array-operations-cpp': 'A menu-driven C++ program for basic array operations: insert, delete, search and display.'
+};
+
+function prettyName(name) {
+  return name.replace(/[-_]+/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
+}
 
 async function getTopRepos() {
-  const saved = sessionStorage.getItem('top-repos');
-  if (saved) {
-    const { time, repos } = JSON.parse(saved);
+  try {
+    const { time, repos } = JSON.parse(sessionStorage.getItem('top-repos-v4'));
     if (Date.now() - time < 10 * 60 * 1000) return repos;
-  }
+  } catch (e) {}
 
-  const query = encodeURIComponent('user:' + GITHUB_USER);
-  const url = `https://api.github.com/search/repositories?q=${query}&sort=stars&order=desc&per_page=${PROJECT_COUNT}`;
+  const query = encodeURIComponent('user:' + GITHUB_USER + ' fork:false');
+  const url = `https://api.github.com/search/repositories?q=${query}&sort=stars&order=desc&per_page=100`;
 
   const res = await fetch(url);
   if (!res.ok) throw new Error('GitHub said ' + res.status);
   const data = await res.json();
 
-  const repos = data.items.map((r) => ({
-    name: r.name,
-    description: r.description,
-    language: r.language,
-    stars: r.stargazers_count,
-    url: r.html_url
-  }));
+  const repos = data.items
+    .filter((r) => {
+      const name = r.name.toLowerCase();
+      return name !== GITHUB_USER + '.github.io' && name !== GITHUB_USER;
+    })
+    .map((r) => ({
+      name: r.name,
+      description: r.description || FALLBACK_INFO[r.name],
+      language: r.language,
+      stars: r.stargazers_count,
+      pushed: r.pushed_at,
+      url: r.html_url
+    }))
+    .sort((a, b) => b.stars - a.stars || new Date(b.pushed) - new Date(a.pushed))
+    .slice(0, PROJECT_COUNT);
 
-  sessionStorage.setItem('top-repos', JSON.stringify({ time: Date.now(), repos }));
+  try {
+    sessionStorage.setItem('top-repos-v4', JSON.stringify({ time: Date.now(), repos }));
+  } catch (e) {}
   return repos;
 }
 
-function makeProjectCard(repo, arrow) {
+function makeProjectCard(repo) {
   const card = document.createElement('article');
   card.className = 'project';
 
   const title = document.createElement('h3');
-  title.textContent = repo.name;
+  const link = document.createElement('a');
+  link.className = 'project-link';
+  link.href = repo.url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = prettyName(repo.name);
+  title.appendChild(link);
 
   const description = document.createElement('p');
   description.textContent = repo.description || 'No description provided.';
 
   const tags = document.createElement('ul');
   tags.className = 'tags';
-  const stars = repo.stars === 1 ? '1 star' : repo.stars + ' stars';
-  [repo.language, stars].filter(Boolean).forEach((text) => {
+
+  if (repo.language) {
     const li = document.createElement('li');
-    li.textContent = text;
+    const dot = document.createElement('span');
+    dot.className = 'lang-dot ' + langClass(repo.language);
+    li.append(dot, repo.language);
     tags.appendChild(li);
-  });
+  }
 
-  const link = document.createElement('a');
-  link.className = 'project-link';
-  link.href = repo.url;
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
-  link.setAttribute('aria-label', 'View code for ' + repo.name);
-  link.append('View code ');
-  if (arrow) link.appendChild(arrow.cloneNode(true));
+  if (repo.stars > 0) {
+    const li = document.createElement('li');
+    li.appendChild(makeIcon('star'));
+    li.append(String(repo.stars));
+    li.title = repo.stars === 1 ? '1 star' : repo.stars + ' stars';
+    tags.appendChild(li);
+  }
 
-  card.append(title, description, tags, link);
+  const arrow = document.createElement('span');
+  arrow.className = 'project-arrow';
+  arrow.appendChild(makeIcon('arrow'));
+
+  card.append(title, description);
+  if (tags.children.length) card.appendChild(tags);
+  card.appendChild(arrow);
   return card;
 }
 
@@ -319,13 +377,11 @@ async function initProjects() {
   const list = document.getElementById('projects-list');
   if (!list) return;
 
-  const arrow = list.querySelector('.project-link svg');
-
   try {
     const repos = await getTopRepos();
     const cards = repos
       .filter((repo) => repo.url.startsWith('https://github.com/'))
-      .map((repo) => makeProjectCard(repo, arrow));
+      .map(makeProjectCard);
     if (!cards.length) return;
 
     list.replaceChildren(...cards);
@@ -346,3 +402,82 @@ initReveal();
 initAbout();
 initContact();
 initProjects();
+
+function initFun() {
+  const name = document.querySelector('.greet em');
+  const original = name.textContent;
+  const glyphs = '01<>{}[]/=+*#';
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let timer = null;
+
+  name.addEventListener('click', () => {
+    if (timer || calm.matches) return;
+    let step = 0;
+
+    timer = setInterval(() => {
+      step += 1;
+      const solved = Math.floor(step / 3);
+      name.textContent = [...original]
+        .map((char, i) => (i < solved ? char : glyphs[Math.floor(Math.random() * glyphs.length)]))
+        .join('');
+
+      if (solved >= original.length) {
+        clearInterval(timer);
+        timer = null;
+      }
+    }, 45);
+  });
+
+  console.log(
+    '%cHey, fellow dev. 👋%c\nYou opened the console, so we should probably talk:\nhttps://github.com/yousuf-humran',
+    'font-size: 16px; font-weight: bold; color: #2997FF;',
+    ''
+  );
+}
+
+initFun();
+
+function initExtras() {
+  const footer = document.querySelector('footer p');
+  const lines = [
+    footer.textContent,
+    'It works on my machine.',
+    'git commit -m "final fix, for real this time"',
+    '// TODO: sleep',
+    'Verdict: Accepted on the 7th try.',
+    '99 little bugs in the code...'
+  ];
+  let line = 0;
+
+  footer.addEventListener('click', () => {
+    line = (line + 1) % lines.length;
+    footer.textContent = lines[line];
+  });
+
+  const code = ['arrowup', 'arrowup', 'arrowdown', 'arrowdown', 'arrowleft', 'arrowright', 'arrowleft', 'arrowright', 'b', 'a'];
+  let pressed = [];
+
+  document.addEventListener('keydown', (e) => {
+    if (e.target.closest('input, textarea')) return;
+    pressed = [...pressed, e.key.toLowerCase()].slice(-code.length);
+    if (pressed.join() !== code.join()) return;
+
+    document.getElementById('stack').scrollIntoView();
+    root.classList.add('party');
+    setTimeout(() => root.classList.remove('party'), 2500);
+  });
+
+  window.yousuf = {
+    help: () => 'Try yousuf.stack(), yousuf.contact() or yousuf.theme()',
+    stack: () => [...document.querySelectorAll('.stack-item')].map((item) => item.textContent.trim()).join(', '),
+    contact: () => document.querySelector('.contact-mail').textContent.trim(),
+    theme: () => {
+      document.getElementById('theme-toggle').click();
+      return 'Switched to ' + root.dataset.theme + ' mode';
+    }
+  };
+
+  console.log('Type yousuf.help() to explore.');
+}
+
+initExtras();
